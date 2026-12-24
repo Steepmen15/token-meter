@@ -28,6 +28,20 @@ PROVIDER_NAMES = {
     "deepseek": "DeepSeek",
     "moonshotai": "Moonshot AI",
     "xai": "xAI",
+    "mistral": "Mistral AI",
+    "groq": "Groq",
+    "together": "Together AI",
+    "togetherai": "Together AI",
+    "fireworks": "Fireworks AI",
+    "perplexity": "Perplexity",
+    "cerebras": "Cerebras",
+    "deepinfra": "DeepInfra",
+    "azure": "Azure OpenAI",
+    "amazon-bedrock": "Amazon Bedrock",
+    "github-copilot": "GitHub Copilot",
+    "zhipuai": "Z.ai",
+    "alibaba": "Alibaba (Qwen)",
+    "cohere": "Cohere",
 }
 
 DEFAULT_RUSAPI_BASE_URL = "https://rusapix.ru/v1"

@@ -90,25 +90,31 @@ def collect_accounts(
     accounts: list[AccountInfo] = []
     zen_days: list[dict[str, Any]] | None = None
 
+    # Only providers that are actually connected (a key or a sign-in was found)
+    # get a card and a network request. Nothing is sent to providers the user
+    # does not use, so the dashboard works the same for any set of keys.
     if network:
         with ThreadPoolExecutor(max_workers=3) as pool:
-            fut_ru = pool.submit(fetch_rusapi, rusapi_base, rusapi_key, timeout)
-            fut_or = pool.submit(fetch_openrouter, openrouter_key, timeout)
-            fut_zen = pool.submit(fetch_opencode_zen, zen_credentials, timeout)
+            fut_ru = pool.submit(fetch_rusapi, rusapi_base, rusapi_key, timeout) if rusapi_key else None
+            fut_or = pool.submit(fetch_openrouter, openrouter_key, timeout) if openrouter_key else None
+            fut_zen = pool.submit(fetch_opencode_zen, zen_credentials, timeout) if zen_credentials else None
 
-            try:
-                ru_account = fut_ru.result()
-            except Exception as exc:  # noqa: BLE001
-                ru_account = _failed_account("rusapi", "rusAPI", exc)
-            try:
-                or_account = fut_or.result()
-            except Exception as exc:  # noqa: BLE001
-                or_account = _failed_account("openrouter", "OpenRouter", exc)
-            try:
-                zen_account, zen_days = fut_zen.result()
-            except Exception as exc:  # noqa: BLE001
-                zen_account = _failed_account("opencode", "OpenCode Zen", exc)
-        accounts.extend([ru_account, zen_account, or_account])
+            if fut_ru is not None:
+                try:
+                    accounts.append(fut_ru.result())
+                except Exception as exc:  # noqa: BLE001
+                    accounts.append(_failed_account("rusapi", "rusAPI", exc))
+            if fut_zen is not None:
+                try:
+                    zen_account, zen_days = fut_zen.result()
+                except Exception as exc:  # noqa: BLE001
+                    zen_account = _failed_account("opencode", "OpenCode Zen", exc)
+                accounts.append(zen_account)
+            if fut_or is not None:
+                try:
+                    accounts.append(fut_or.result())
+                except Exception as exc:  # noqa: BLE001
+                    accounts.append(_failed_account("openrouter", "OpenRouter", exc))
     else:
         accounts.append(
             AccountInfo(
@@ -117,7 +123,8 @@ def collect_accounts(
                 lines=[AccountLine("Статус", "отключены флагом --no-network", "dim")],
             )
         )
-    accounts.append(gemini_account(gemini_key))
+    if gemini_key:
+        accounts.append(gemini_account(gemini_key))
     return AccountSnapshot(accounts=accounts, zen_days=zen_days)
 
 

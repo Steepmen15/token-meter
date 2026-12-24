@@ -34,6 +34,25 @@ def _usd(micro_cents: float | None) -> float | None:
     return micro_cents / MICRO_CENTS_PER_DOLLAR
 
 
+def mask_email(email: Any) -> str:
+    """Hide most of an e-mail address: ``glebb15000@gmail.com`` -> ``gl***@gmail.com``.
+
+    The dashboard ends up in screenshots and streams, so the account line
+    never shows the full address.
+    """
+    text = str(email or "").strip()
+    if "@" not in text:
+        return text
+    local, _, domain = text.partition("@")
+    if not local:
+        masked = "***"
+    elif len(local) <= 2:
+        masked = local[:1] + "***"
+    else:
+        masked = local[:2] + "***"
+    return f"{masked}@{domain}"
+
+
 def _parse_days(payload: Any) -> list[dict[str, Any]]:
     days: list[dict[str, Any]] = []
     if not isinstance(payload, list):
@@ -41,7 +60,12 @@ def _parse_days(payload: Any) -> list[dict[str, Any]]:
     for item in payload:
         if not isinstance(item, dict) or not isinstance(item.get("date"), str):
             continue
-        cost_micro = _number(item.get("totalCostMicroCents")) or 0.0
+        tokens = _number(item.get("totalTokens"))
+        requests = _number(item.get("totalRequests"))
+        cost_micro_raw = _number(item.get("totalCostMicroCents"))
+        if tokens is None and requests is None and cost_micro_raw is None:
+            continue
+        cost_micro = cost_micro_raw or 0.0
         days.append(
             {
                 "date": item["date"],
@@ -155,7 +179,7 @@ def fetch_opencode_zen(
         info.lines.append(AccountLine("Статистика токенов", "недоступна: " + days_error, "warn"))
 
     if credentials.get("email"):
-        info.lines.append(AccountLine("Аккаунт", str(credentials["email"]), "dim"))
+        info.lines.append(AccountLine("Аккаунт", mask_email(credentials["email"]), "dim"))
     return info, days
 
 

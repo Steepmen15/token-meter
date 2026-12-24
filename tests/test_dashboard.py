@@ -136,7 +136,8 @@ class BuildDashboardTests(unittest.TestCase):
         empty_db = Path(self.tmp.name) / "empty.db"
         snap = collect_accounts(db_path=empty_db, network=False)
         names = [a.name for a in snap.accounts]
-        self.assertEqual(names, ["Онлайн-источники", "Google Gemini"])
+        # No keys in an empty database: only the "online is off" note, no Gemini card.
+        self.assertEqual(names, ["Онлайн-источники"])
         self.assertIsNone(snap.zen_days)
 
 
