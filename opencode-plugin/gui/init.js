@@ -1109,9 +1109,13 @@ module.exports = plugin.defineWindow((ctx) => {
         ],
       )
     } else if (tab === "all") {
+      // No horizontal scrolling on this tab: with scrollX the column sized
+      // itself to its widest single-line child, so the note ran past the card
+      // edge instead of wrapping. Everything here fits the dialog width, so
+      // only vertical scrolling is enabled.
       const d = dashboard
       const content = [brandRow(d), warningsBlock(d, t), allProvidersCard(d)].filter(Boolean)
-      body = ui.col(Object.assign({ key: "content-all" }, scrollBox), content)
+      body = ui.col(Object.assign({ key: "content-all" }, scrollBox, { scrollX: false }), content)
     } else {
       const d = dashboard
       const content = [
