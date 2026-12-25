@@ -164,7 +164,7 @@ const COL_WIDTH = { total: 78, requests: 62, input: 76, output: 82, cache_read: 
 // Fixed widths (points) of the numeric columns in the models table.
 const MODEL_COL_WIDTH = { total: 84, requests: 70, cost: 104 }
 // Fixed widths (points) of the columns in the "All providers" table.
-const ALL_COL_WIDTH = { remaining: 150, reset: 160 }
+const ALL_COL_WIDTH = { name: 300, remaining: 140, reset: 140 }
 
 function dictionary(language) {
   return language === "en" ? TEXT.en : TEXT.ru
@@ -675,6 +675,10 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!rest.length) return null
     const nameCol = cols.find((c) => c && c.key === "name")
     const nameTitle = (nameCol && nameCol.title) || "PROVIDER"
+    // Every column has a fixed width and nothing uses grow: a flexible cell
+    // inside a scrolling column made the row as wide as its unwrapped content,
+    // so the numeric cells ended up past the right edge of the card.
+    const widthOf = (key) => ALL_COL_WIDTH[key] || 140
     const nodes = [ui.text(table.heading || "", CAPTION)]
     if (!table.rows.length) {
       nodes.push(ui.text(table.none || "—", { size: 12.5, color: "text-weak", wrap: true }))
@@ -682,9 +686,9 @@ module.exports = plugin.defineWindow((ctx) => {
       const block = [
         ui.row(
           { w: "full", gap: 10, align: "center", pb: 3 },
-          [ui.text(nameTitle, style(CAPTION, { grow: 1, minW: 116, truncate: true }))].concat(
-            rest.map((c) => headCell(c.title || c.key, ALL_COL_WIDTH[c.key] || 140)),
-          ),
+          [
+            ui.text(nameTitle, style(CAPTION, { w: ALL_COL_WIDTH.name, truncate: true, noWrap: true })),
+          ].concat(rest.map((c) => headCell(c.title || c.key, widthOf(c.key)))),
         ),
         hairline(),
       ]
@@ -695,8 +699,7 @@ module.exports = plugin.defineWindow((ctx) => {
             { key: "all-row-" + String(row.id), w: "full", gap: 10, align: "center", py: 7 },
             [
               ui.text(row.name, {
-                grow: 1,
-                minW: 116,
+                w: ALL_COL_WIDTH.name,
                 size: 13.5,
                 weight: "semibold",
                 color: "text-interactive",
@@ -709,7 +712,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 const tone = c.key === "remaining" ? row.remaining_tone : row.reset_tone
                 const dim = value === null || value === undefined || value === "—" || tone === "dim"
                 return ui.text(value === null || value === undefined ? "—" : String(value), {
-                  w: ALL_COL_WIDTH[c.key] || 140,
+                  w: widthOf(c.key),
                   textAlign: "end",
                   size: 12.5,
                   lineHeight: 17,
@@ -725,10 +728,17 @@ module.exports = plugin.defineWindow((ctx) => {
       nodes.push(ui.col({ w: "full", gap: 0 }, block))
     }
     if (table.note) {
+      // A direct child of the card column: text wraps by default in a column
+      // and cannot widen the card the way a one-line row did.
       nodes.push(
-        ui.row({ w: "full", gap: 8, align: "start" }, [
-          ui.text(table.note, { size: 11.5, lineHeight: 16, color: "text-weaker", grow: 1, minW: 0, wrap: true }),
-        ]),
+        ui.text(table.note, {
+          w: "full",
+          size: 11.5,
+          lineHeight: 16,
+          color: "text-weaker",
+          wrap: true,
+          minW: 0,
+        }),
       )
     }
     return ui.col(CARD, nodes)
