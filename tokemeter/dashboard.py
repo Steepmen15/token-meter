@@ -21,7 +21,9 @@ from pathlib import Path
 from typing import Any
 
 from .config import (
+    connected_provider_ids,
     has_gemini_key,
+    load_provider_catalog,
     opencode_db_path,
     read_opencode_zen_credentials,
     read_openrouter_key,
@@ -212,6 +214,12 @@ def build_dashboard(
         if provider.provider_id not in handled:
             tokens.append(provider)
 
+    # "All providers" tab: a provider counts as connected when it has a key,
+    # a sign-in, a config entry or a live account card; providers that only
+    # appear in the usage history must not be listed as connected.
+    connected = connected_provider_ids(db_file)
+    connected.update(a.provider_id for a in accounts if a.provider_id and not a.provider_id.startswith("_"))
+
     return DashboardData(
         period=period,
         generated_at=now,
@@ -221,6 +229,8 @@ def build_dashboard(
         db_path=str(db_file),
         settings=settings,
         usd_rub=float(usd_rub or DEFAULT_USD_RUB),
+        connected=sorted(connected),
+        catalog=load_provider_catalog(db_file),
     )
 
 

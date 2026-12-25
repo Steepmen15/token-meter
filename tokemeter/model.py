@@ -98,6 +98,11 @@ class AccountInfo:
     error: str | None = None
     lines: list[AccountLine] = field(default_factory=list)
     url: str | None = None
+    # Short ready-to-show texts for the "All providers" tab: how much is left
+    # (balance / remaining limit, already in the user's currency) and how long
+    # until the provider resets a limit (only where the provider reports one).
+    remaining: str | None = None
+    reset: str | None = None
 
 
 @dataclass
@@ -111,3 +116,7 @@ class DashboardData:
     # Display preferences chosen in the setup wizard / settings menu.
     settings: Settings = field(default_factory=Settings)
     usd_rub: float = DEFAULT_USD_RUB
+    # For the "All providers" tab: ids that have a key / sign-in / config entry,
+    # and the full provider catalog known to OpenCode as [(id, name), ...].
+    connected: list[str] = field(default_factory=list)
+    catalog: list[tuple[str, str]] = field(default_factory=list)

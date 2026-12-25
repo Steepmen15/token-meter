@@ -72,18 +72,21 @@ def fetch_openrouter(
 
     limit = data.get("limit")
     remaining = data.get("limit_remaining")
+    key_remaining: float | None = None
     if limit is None:
         info.lines.append(AccountLine(t(lang, "or.key_limit"), t(lang, "acc.not_set")))
     else:
+        key_remaining = money(remaining)
         info.lines.append(
             AccountLine(
                 t(lang, "or.key_limit"),
-                f"{fmt(money(limit))} · {t(lang, 'acc.left')} {fmt(money(remaining))}",
-                "good" if money(remaining) > 0 else "warn",
+                f"{fmt(money(limit))} · {t(lang, 'acc.left')} {fmt(key_remaining)}",
+                "good" if key_remaining > 0 else "warn",
             )
         )
 
     # Account credits may be unavailable for some key types; never fail the card because of it.
+    credits_left: float | None = None
     try:
         credits_payload = get_json(CREDITS_URL, headers=headers, timeout=timeout, lang=lang)
         credits = credits_payload.get("data") if isinstance(credits_payload, dict) else None
@@ -91,6 +94,7 @@ def fetch_openrouter(
             total_credits = money(credits.get("total_credits"))
             total_usage = money(credits.get("total_usage"))
             left = max(0.0, total_credits - total_usage)
+            credits_left = left
             info.lines.append(
                 AccountLine(
                     t(lang, "or.credits"),
@@ -104,4 +108,11 @@ def fetch_openrouter(
     info.lines.append(
         AccountLine(t(lang, "or.plan"), t(lang, "or.free") if data.get("is_free_tier") else t(lang, "or.paid"))
     )
+    # OpenRouter limits do not reset on a schedule: a key limit is set by the
+    # user and prepaid credits simply run out, so ``reset`` stays empty.
+    # Remaining funds: account credits when known, otherwise the key limit.
+    if credits_left is not None:
+        info.remaining = fmt(credits_left)
+    elif key_remaining is not None:
+        info.remaining = fmt(key_remaining)
     return info

@@ -13,6 +13,11 @@
  * of ready-to-show strings; this file only lays them out. The terminal frame
  * (`--once`) is still used by the TUI part and by the terminal dashboard.
  *
+ * The window has two tabs: "Overview" (period totals, providers, models and
+ * account balances) and "All providers" (every provider OpenCode knows about,
+ * how much is left and, when the provider reports a periodic limit, how long
+ * until it resets).
+ *
  * On the very first run (no config.json yet) the dialog shows a three-step
  * setup: interface language -> currency -> what to show in the usage report.
  * Later the same choices are available from the "Settings" button.
@@ -55,6 +60,8 @@ const LANGUAGE_OPTIONS = [
 const TEXT = {
   ru: {
     periods: { today: "Сегодня", "7d": "7 дней", "30d": "30 дней", all: "Всё время" },
+    tabOverview: "Обзор",
+    tabAllProviders: "Все провайдеры",
     refresh: "Обновить",
     settings: "Настройки",
     retry: "Повторить",
@@ -90,6 +97,8 @@ const TEXT = {
   },
   en: {
     periods: { today: "Today", "7d": "7 days", "30d": "30 days", all: "All time" },
+    tabOverview: "Overview",
+    tabAllProviders: "All providers",
     refresh: "Refresh",
     settings: "Settings",
     retry: "Retry",
@@ -154,6 +163,8 @@ const CAPTION = Object.freeze({
 const COL_WIDTH = { total: 78, requests: 62, input: 76, output: 82, cache_read: 84, cache_write: 74, cost: 100 }
 // Fixed widths (points) of the numeric columns in the models table.
 const MODEL_COL_WIDTH = { total: 84, requests: 70, cost: 104 }
+// Fixed widths (points) of the columns in the "All providers" table.
+const ALL_COL_WIDTH = { status: 132, remaining: 136, reset: 148 }
 
 function dictionary(language) {
   return language === "en" ? TEXT.en : TEXT.ru
@@ -201,6 +212,7 @@ module.exports = plugin.defineWindow((ctx) => {
   // ---- state (the dialog reads it; every change calls fire()) -------------
   let screen = "idle" // idle | loading | dashboard | error | setup | saving
   let period = "7d"
+  let tab = "overview" // overview | all
   let dashboard = null // the `view` block returned by `python -m tokemeter --json`
   let errorText = ""
   let setupMode = true // true: step-by-step first-run wizard, false: settings form
@@ -386,6 +398,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function openDialog(periodArg) {
     const parsed = parsePeriod(periodArg)
     if (parsed) period = parsed
+    tab = "overview"
     dialog.Open(DIALOG_ID)
     void start(false)
   }
@@ -394,6 +407,13 @@ module.exports = plugin.defineWindow((ctx) => {
     if (next === period && screen === "dashboard") return
     period = next
     void loadDashboard()
+  }
+
+  function selectTab(next) {
+    const value = next === "all" ? "all" : "overview"
+    if (value === tab) return
+    tab = value
+    fire()
   }
 
   function openSettings() {
@@ -642,6 +662,63 @@ module.exports = plugin.defineWindow((ctx) => {
     return ui.col(CARD, [ui.text(table.heading, CAPTION), ui.col({ w: "full", gap: 0 }, nodes)])
   }
 
+  function allProvidersCard(d) {
+    const table = d.all_providers
+    if (!table || !Array.isArray(table.rows)) return null
+    const source = Array.isArray(table.columns) ? table.columns : []
+    const columns = source
+      .map((c) => {
+        if (!c || !c.key) return null
+        if (c.key === "name") return { key: "name", title: c.title || "PROVIDER", minW: 160 }
+        const col = { key: c.key, title: c.title || c.key, width: ALL_COL_WIDTH[c.key] || 120 }
+        if (c.key === "remaining" || c.key === "reset") col.align = "end"
+        return col
+      })
+      .filter(Boolean)
+    if (!columns.length) return null
+    const rows = table.rows.map((row) => ({
+      id: String(row.id),
+      name: row.name,
+      status: row.status,
+      remaining: row.remaining === null || row.remaining === undefined ? "—" : String(row.remaining),
+      reset: row.reset === null || row.reset === undefined ? "—" : String(row.reset),
+    }))
+    const nodes = [
+      ui.row({ w: "full", gap: 12, align: "center", wrap: true }, [
+        ui.text(table.heading || "", CAPTION),
+        table.count
+          ? ui.text(table.count, {
+              size: 11.5,
+              color: "text-weaker",
+              grow: 1,
+              minW: 0,
+              truncate: true,
+              noWrap: true,
+            })
+          : null,
+      ].filter(Boolean)),
+    ]
+    if (!rows.length) {
+      nodes.push(ui.text(table.none || "—", { size: 12.5, color: "text-weak", wrap: true }))
+    } else {
+      nodes.push(
+        ui.table({
+          key: "all-providers-table",
+          w: "full",
+          columns,
+          rows,
+          rowKey: "id",
+          striped: true,
+          compact: true,
+        }),
+      )
+    }
+    if (table.note) {
+      nodes.push(ui.text(table.note, { size: 11.5, lineHeight: 16, color: "text-weaker", wrap: true }))
+    }
+    return ui.col(CARD, nodes)
+  }
+
   function accountCard(item) {
     const lines = Array.isArray(item.lines) ? item.lines : []
     const rows = lines.map((line) =>
@@ -722,7 +799,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   function footerRow(t) {
-    return ui.row({ w: "full", align: "center", justify: "between", gap: 8, pt: 2 }, [
+    return ui.row({ key: "footer", w: "full", align: "center", justify: "between", gap: 8, pt: 2 }, [
       ui.row({ gap: 6, align: "center" }, [
         ui.text("●", { size: 10, color: "text-weaker", noWrap: true }),
         ui.text(t.product, { size: 11.5, color: "text-weaker", noWrap: true }),
@@ -899,41 +976,73 @@ module.exports = plugin.defineWindow((ctx) => {
 
   // ---- dashboard screen ------------------------------------------------------
 
+  function periodRow(view, t) {
+    return ui.row(
+      { key: "periods", w: "full", gap: 4, align: "center", wrap: true },
+      PERIODS.map((p) =>
+        ui.pill({
+          key: "period-" + p,
+          text: t.periods[p],
+          pressed: p === period,
+          onPress: view.Handler(() => selectPeriod(p)),
+        }),
+      ),
+    )
+  }
+
   function buildDashboard(view, t) {
     const busy = screen === "loading" || screen === "idle"
-    const toolbar = ui.row({ w: "full", gap: 8, align: "center", wrap: true }, [
-      ui.row(
-        { gap: 4, align: "center", wrap: true },
-        PERIODS.map((p) =>
-          ui.pill({
-            key: "period-" + p,
-            text: t.periods[p],
-            pressed: p === period,
-            onPress: view.Handler(() => selectPeriod(p)),
+    // Native tab bar: "Overview" (period report) / "All providers".
+    const tabBar = ui.tabs({
+      key: "tabs",
+      items: [
+        { id: "overview", label: t.tabOverview },
+        { id: "all", label: t.tabAllProviders },
+      ],
+      value: tab,
+      variant: "pill",
+      size: "small",
+      onChange: view.Handler((event) => {
+        selectTab(event && event.value ? event.value : "overview")
+      }),
+    })
+    const toolbar = ui.col({ w: "full", gap: 8 }, [
+      ui.row({ w: "full", gap: 8, align: "center", justify: "between", wrap: true }, [
+        tabBar,
+        ui.row({ gap: 6, align: "center" }, [
+          ui.button({
+            key: "refresh",
+            text: t.refresh,
+            variant: "neutral",
+            size: "small",
+            loading: screen === "loading",
+            onPress: view.Handler(() => {
+              void loadDashboard()
+            }),
           }),
-        ),
-      ),
-      ui.row({ gap: 6, align: "center" }, [
-        ui.button({
-          key: "refresh",
-          text: t.refresh,
-          variant: "neutral",
-          size: "small",
-          loading: screen === "loading",
-          onPress: view.Handler(() => {
-            void loadDashboard()
+          ui.button({
+            key: "settings",
+            text: t.settings,
+            variant: "neutral",
+            size: "small",
+            disabled: busy,
+            onPress: view.Handler(() => openSettings()),
           }),
-        }),
-        ui.button({
-          key: "settings",
-          text: t.settings,
-          variant: "neutral",
-          size: "small",
-          disabled: busy,
-          onPress: view.Handler(() => openSettings()),
-        }),
+        ]),
       ]),
-    ])
+      tab === "overview" ? periodRow(view, t) : null,
+    ].filter(Boolean))
+
+    const scrollBox = {
+      w: "full",
+      grow: 1,
+      shrink: true,
+      minH: 0,
+      scrollY: true,
+      scrollX: true,
+      gap: 14,
+      pb: 4,
+    }
 
     let body
     if (busy) {
@@ -974,6 +1083,10 @@ module.exports = plugin.defineWindow((ctx) => {
           }),
         ],
       )
+    } else if (tab === "all") {
+      const d = dashboard
+      const content = [brandRow(d), warningsBlock(d, t), allProvidersCard(d)].filter(Boolean)
+      body = ui.col(Object.assign({ key: "content-all" }, scrollBox), content)
     } else {
       const d = dashboard
       const content = [
@@ -985,20 +1098,7 @@ module.exports = plugin.defineWindow((ctx) => {
         modelsCard(d),
         accountsSection(d),
       ].filter(Boolean)
-      body = ui.col(
-        {
-          key: "content",
-          w: "full",
-          grow: 1,
-          shrink: true,
-          minH: 0,
-          scrollY: true,
-          scrollX: true,
-          gap: 14,
-          pb: 4,
-        },
-        content,
-      )
+      body = ui.col(Object.assign({ key: "content" }, scrollBox), content)
     }
 
     return ui.col({ w: "full", h: "full", gap: 12, pad: 16, minH: 0 }, [toolbar, body, footerRow(t)])

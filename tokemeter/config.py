@@ -7,6 +7,8 @@ Environment variables always take priority over OpenCode's own storage.
 
 from __future__ import annotations
 
+import base64
+import gzip
 import json
 import os
 import sqlite3
@@ -21,6 +23,7 @@ PROVIDER_NAMES = {
     "rusapi": "rusAPI",
     "openrouter": "OpenRouter",
     "opencode": "OpenCode Zen",
+    "opencode-go": "OpenCode Go",
     "google": "Google Gemini",
     "gemini": "Google Gemini",
     "anthropic": "Anthropic",
@@ -224,3 +227,116 @@ def has_gemini_key(db_path: Path | str | None = None) -> bool:
         return True
     rows = load_credential_rows(db_path or opencode_db_path(), "google")
     return any(row["active"] and isinstance(row["data"].get("key"), str) and row["data"].get("key") for row in rows)
+
+
+def _catalog_from_value(raw: Any) -> list[dict[str, str]]:
+    """Decode one models.dev catalog record stored in OpenCode's ``kv`` table.
+
+    OpenCode 2.x keeps the catalog gzip-compressed and base64-encoded in the
+    ``base`` field of the JSON value; older builds stored the provider list as
+    plain JSON. Anything unexpected is ignored.
+    """
+    try:
+        outer = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+    except Exception:
+        return []
+    data: Any = outer
+    if isinstance(outer, dict) and isinstance(outer.get("base"), str):
+        try:
+            data = json.loads(gzip.decompress(base64.b64decode(outer["base"])))
+        except Exception:
+            return []
+    if not isinstance(data, list):
+        return []
+    providers: list[dict[str, str]] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        info = item.get("info") if isinstance(item.get("info"), dict) else {}
+        pid = info.get("id")
+        if not isinstance(pid, str) or not pid.strip():
+            continue
+        name = info.get("name") if isinstance(info.get("name"), str) and info.get("name").strip() else pid
+        providers.append({"id": pid.strip(), "name": name.strip()})
+    return providers
+
+
+def load_provider_catalog(db_path: Path | str | None = None) -> list[tuple[str, str]]:
+    """All providers OpenCode knows about as ``[(id, name), ...]``.
+
+    Reads the models.dev catalog cached in OpenCode's ``kv`` table. When the
+    database or the cache is missing, falls back to the built-in list of
+    providers that Token Meter can recognise (so the tab is never empty).
+    """
+    path = Path(db_path) if db_path else opencode_db_path()
+    found: dict[str, str] = {}
+    if path.exists():
+        try:
+            con = _connect_readonly(path)
+            try:
+                rows = con.execute(
+                    "select value from kv where key like 'models-dev:%:catalog'"
+                ).fetchall()
+            finally:
+                con.close()
+            for row in rows:
+                for item in _catalog_from_value(row["value"]):
+                    found.setdefault(item["id"], item["name"])
+        except (sqlite3.Error, TypeError, KeyError):
+            found = {}
+    if not found:
+        seen_names: set[str] = set()
+        for pid, name in PROVIDER_NAMES.items():
+            key = name.lower()
+            if key in seen_names:
+                continue
+            seen_names.add(key)
+            found[pid] = name
+    return sorted(found.items(), key=lambda pair: pair[1].lower())
+
+
+def connected_provider_ids(db_path: Path | str | None = None) -> set[str]:
+    """Provider ids that have a key, a sign-in or a config entry.
+
+    Sources: environment variables, ``opencode.json`` → ``provider`` and active
+    rows of the ``credential`` table. Nothing secret is returned — only ids.
+    """
+    ids: set[str] = set()
+    env_map = (
+        ("OPENROUTER_API_KEY", "openrouter"),
+        ("OPENCODE_ZEN_TOKEN", "opencode"),
+        ("OPENCODE_API_KEY", "opencode"),
+        ("RUSAPI_API_KEY", "rusapi"),
+        ("GEMINI_API_KEY", "google"),
+        ("GOOGLE_API_KEY", "google"),
+        ("OPENAI_API_KEY", "openai"),
+        ("ANTHROPIC_API_KEY", "anthropic"),
+        ("DEEPSEEK_API_KEY", "deepseek"),
+    )
+    for env_name, pid in env_map:
+        if os.environ.get(env_name):
+            ids.add(pid)
+
+    cfg = load_opencode_config()
+    providers = cfg.get("provider") if isinstance(cfg.get("provider"), dict) else {}
+    for pid in providers:
+        if isinstance(pid, str) and pid.strip():
+            ids.add(pid.strip())
+
+    path = Path(db_path) if db_path else opencode_db_path()
+    if path.exists():
+        try:
+            con = _connect_readonly(path)
+            try:
+                names = {row[0] for row in con.execute("select name from sqlite_master where type='table'")}
+                if "credential" in names:
+                    for (integration,) in con.execute(
+                        "select distinct integration_id from credential where active = 1"
+                    ):
+                        if isinstance(integration, str) and integration and not integration.startswith("mcp_"):
+                            ids.add(integration)
+            finally:
+                con.close()
+        except sqlite3.Error:
+            pass
+    return ids

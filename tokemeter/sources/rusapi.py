@@ -77,4 +77,7 @@ def fetch_rusapi(
                 "good" if str(status).lower() == "active" else "warn",
             )
         )
+    # rusAPI does not publish a limit reset schedule; only the balance is shown
+    # in the "All providers" tab. Tokens are never reported as a remainder.
+    info.remaining = money(balance) if balance is not None else None
     return info

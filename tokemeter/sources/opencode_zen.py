@@ -8,6 +8,7 @@ Uses the OpenCode Console sign-in that OpenCode stores in its credential table
 from __future__ import annotations
 
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 from ..formatting import fmt_compact, fmt_money
@@ -38,7 +39,7 @@ def _usd(micro_cents: float | None) -> float | None:
 
 
 def mask_email(email: Any) -> str:
-    """Hide most of an e-mail address: ``glebb15000@gmail.com`` -> ``gl***@gmail.com``.
+    """Hide most of an e-mail address: ``someone@example.com`` -> ``so***@example.com``.
 
     The dashboard ends up in screenshots and streams, so the account line
     never shows the full address.
@@ -79,6 +80,104 @@ def _parse_days(payload: Any) -> list[dict[str, Any]]:
         )
     days.sort(key=lambda d: d["date"])
     return days
+
+
+def _parse_iso(value: Any) -> datetime | None:
+    """Parse an ISO-8601 timestamp (``...Z`` or with an offset) as UTC."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _month_start_utc(moment: datetime) -> datetime:
+    """00:00 UTC on the 1st of the month after ``moment``."""
+    year, month = moment.year, moment.month + 1
+    if month > 12:
+        year, month = year + 1, 1
+    return datetime(year, month, 1, tzinfo=timezone.utc)
+
+
+def _parse_budgets(payload: Any) -> list[dict[str, Any]]:
+    """Parse ``policies/current-budgets`` rows that have a dollar limit."""
+    budgets: list[dict[str, Any]] = []
+    if not isinstance(payload, list):
+        return budgets
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        limit = _number(item.get("limitDollars"))
+        if limit is None:
+            continue
+        spent = _number(item.get("spentDollars")) or 0.0
+        budgets.append(
+            {
+                "limit_usd": limit,
+                "spent_usd": spent,
+                "remaining_usd": max(0.0, limit - spent),
+                "resets_at": _parse_iso(item.get("resetsAt")),
+                "coverage": item.get("coverage"),
+                "per": item.get("per"),
+            }
+        )
+    return budgets
+
+
+def _pick_budget(budgets: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The budget closest to being exhausted (smallest remainder), if any."""
+    if not budgets:
+        return None
+    return min(budgets, key=lambda b: (b["remaining_usd"], b["limit_usd"]))
+
+
+def format_reset_in(delta_seconds: float, lang: str) -> str:
+    """Human "how long until reset" text: ``2 д 3 ч`` / ``2d 3h``."""
+    if delta_seconds < 60:
+        return t(lang, "reset.soon")
+    total_minutes = int(delta_seconds // 60)
+    days, rest = divmod(total_minutes, 1440)
+    hours, minutes = divmod(rest, 60)
+    if days > 0:
+        return t(lang, "reset.days", d=days, h=hours)
+    if hours > 0:
+        return t(lang, "reset.hours", h=hours, m=minutes)
+    return t(lang, "reset.minutes", m=minutes)
+
+
+def summarize_budgets(
+    payload: Any,
+    lang: str,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Pick the tightest budget and describe it for the account card and the tab.
+
+    Returns ``None`` when the account has no budgets. ``reset_at`` is taken
+    from ``resetsAt``; when the provider omits it, budgets are treated as
+    monthly and reset at 00:00 UTC on the 1st of the next month.
+    """
+    budgets = _parse_budgets(payload)
+    budget = _pick_budget(budgets)
+    if budget is None:
+        return None
+    moment = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    reset_at = budget["resets_at"] or _month_start_utc(moment)
+    delta = (reset_at - moment).total_seconds()
+    return {
+        "limit_usd": budget["limit_usd"],
+        "spent_usd": budget["spent_usd"],
+        "remaining_usd": budget["remaining_usd"],
+        "reset_at": reset_at,
+        "reset_text": format_reset_in(delta, lang),
+        "date_text": reset_at.strftime("%d.%m %H:%M"),
+    }
 
 
 def fetch_opencode_zen(
@@ -156,6 +255,12 @@ def fetch_opencode_zen(
             limit_usd = _usd(_number(account.get("creditLimitMicroCents")))
     except HttpError:
         pass
+    # Spending budgets (Console → Limits). Optional: not every account has one.
+    budget: dict[str, Any] | None = None
+    try:
+        budget = summarize_budgets(route("policies/current-budgets"), lang)
+    except HttpError:
+        budget = None
 
     balance_text = fmt(balance_usd)
     if available_usd is not None and available_micro != balance_micro and available_usd != balance_usd:
@@ -193,8 +298,30 @@ def fetch_opencode_zen(
             AccountLine(t(lang, "zen.stats"), t(lang, "zen.unavailable", error=days_error), "warn")
         )
 
+    if budget is not None:
+        info.lines.append(
+            AccountLine(
+                t(lang, "acc.budget"),
+                f"{fmt(budget['spent_usd'])} / {fmt(budget['limit_usd'])}"
+                f" · {t(lang, 'acc.left')} {fmt(budget['remaining_usd'])}",
+                "good" if budget["remaining_usd"] > 0 else "warn",
+            )
+        )
+        info.lines.append(
+            AccountLine(
+                t(lang, "acc.reset"),
+                t(lang, "reset.line", when=budget["reset_text"], date=budget["date_text"]),
+            )
+        )
+        info.reset = budget["reset_text"]
+
     if credentials.get("email"):
         info.lines.append(AccountLine(t(lang, "acc.account"), mask_email(credentials["email"]), "dim"))
+
+    # How much money is actually available: prepaid balance plus any credit
+    # limit ("available"), falling back to the plain balance.
+    left_usd = available_usd if available_usd is not None else balance_usd
+    info.remaining = fmt(left_usd) if left_usd is not None else None
     return info, days
 
 
