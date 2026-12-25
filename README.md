@@ -70,7 +70,7 @@ If you use OpenCode 2.x, you can open the same dashboard without leaving the cha
 
 An optional word after the command picks the period, for example `/tokens 30d` or `/ток всё` (`today`, `7d`, `30d`, `all`; also `1`, `7`, `30`, `0`, `всё`, `все`).
 
-The command **never becomes a chat message**: no model request is made, so no tokens are spent — it works even when the provider balance is zero. The plugin is a thin shell around the same Python code: it runs `python -m tokemeter --once` and shows the frame in a dialog, with the language, currency and display mode you picked. The plugin has two parts: the **GUI part** for the Rune desktop app (that is the one that puts commands into Rune's `/` menu) and the **TUI part** for `opencode` in a terminal.
+The command **never becomes a chat message**: no model request is made, so no tokens are spent — it works even when the provider balance is zero. The plugin is a thin shell around the same Python code: it asks `python -m tokemeter --json` for the numbers and draws the window with OpenCode's own components. The plugin has two parts: the **GUI part** for the Rune desktop app (that is the one that puts commands into Rune's `/` menu; it draws a native window that follows the OpenCode theme) and the **TUI part** for `opencode` in a terminal (it shows the same dashboard as a text frame).
 
 ![Token Meter inside OpenCode](docs/screenshots/opencode.png)
 
@@ -97,7 +97,7 @@ The command **never becomes a chat message**: no model request is made, so no to
 3. Restart Rune completely (close its window, not just the tab). Rune will ask you to enable the plugin and will list the one permission it asks for: `process` — running the local Python process. Enable it (if you edit the plugin files later, Rune asks again because approval is tied to the file checksum; the **Reload** button is in Settings → Extensions → Plugins).
 4. Type `/` — `/tokens`, `/tok`, `/токены` and `/ток` appear in the list (group "Token Meter", title **Token Meter: токены и балансы**). Run `/tokens`: on the very first run a three-step wizard opens right in the dialog — language, then currency, then what to show in the report; press "Next" and finally "Save", and the dashboard appears.
 
-Inside the Rune window: the top row has period buttons, "Refresh" and "Settings"; **Settings** opens the same three choices on one screen — save to apply, cancel to go back. The frame is selectable monospace text and scrolls if the window is small. `Esc` or a click outside closes the dialog. The settings are stored in the same `config.json`, so the terminal dashboard and the TUI part use them too.
+Inside the Rune window: the top row has period buttons, "Refresh" and "Settings"; **Settings** opens the same three choices on one screen — save to apply, cancel to go back. The dashboard itself is drawn with native OpenCode components — cards, rounded pills, typography — and the app's semantic theme colours, so it looks like the rest of Rune and changes with the theme (dark, light, or any custom one). At the top there is a summary card with the totals, then the provider table, notes, the models table and a grid of account balance cards; `by Steepmen15` sits neatly in the bottom-right corner outside the scrolling area, so it never covers anything. The content scrolls if the window is small, numbers are selectable, and `Esc` or a click outside closes the dialog. The settings are stored in the same `config.json`, so the terminal dashboard and the TUI part use them too.
 
 **Terminal `opencode` — how to plug the TUI part in**
 
@@ -135,7 +135,7 @@ No. The repository contains **no keys**, no `opencode.json`, no `opencode.db` an
 
 In the settings menu: `Up`/`Down` picks a row (language / currency / what to show), `Left`/`Right` changes the value, `Enter` or `S` saves, `Esc` cancels. On the Russian keyboard layout `К`, `Ы`, `Й` work instead of `R`, `S`, `Q`.
 
-`python -m tokemeter --once` prints one frame and exits, `--json` gives the same data as JSON, `--setup` opens the settings wizard, `--set language=en currency=RUB display=both` saves the settings without questions, `--help` lists all flags. Details, limitations and project layout: [docs/REFERENCE.md](docs/REFERENCE.md).
+`python -m tokemeter --once` prints one frame and exits, `--json` gives the same data as JSON (the `view` block inside it is what the Rune window draws), `--setup` opens the settings wizard, `--set language=en currency=RUB display=both` saves the settings without questions, `--help` lists all flags. Details, limitations and project layout: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ---
 
@@ -193,7 +193,7 @@ In the settings menu: `Up`/`Down` picks a row (language / currency / what to sho
 
 После команды можно указать период: `/tokens 30d` или `/ток всё` (подойдут `today`, `7d`, `30d`, `all`, а также `1`, `7`, `30`, `0`, `всё`, `все`). Без уточнения открывается период «7 дней».
 
-**Главное: команда выполняется прямо в интерфейсе OpenCode и не уходит в чат как сообщение.** Модель ничего не получает и не отвечает — значит, **токены не тратятся**, а окно открывается даже при нулевом балансе. Внутри — то же окно, что и в терминале, с выбранными языком, валютой и режимом отображения. У плагина две части: **GUI-часть для приложения Rune** (именно она добавляет команды в меню `/` в Rune) и **TUI-часть для `opencode` в терминале**.
+**Главное: команда выполняется прямо в интерфейсе OpenCode и не уходит в чат как сообщение.** Модель ничего не получает и не отвечает — значит, **токены не тратятся**, а окно открывается даже при нулевом балансе. Числа берутся из того же Python-кода, что и в терминале, с выбранными языком, валютой и режимом отображения. У плагина две части: **GUI-часть для приложения Rune** (именно она добавляет команды в меню `/` в Rune и рисует нативное окно, которое подстраивается под тему OpenCode) и **TUI-часть для `opencode` в терминале** (показывает тот же дашборд текстовым кадром).
 
 ![Token Meter внутри OpenCode](docs/screenshots/opencode.png)
 
@@ -220,7 +220,7 @@ In the settings menu: `Up`/`Down` picks a row (language / currency / what to sho
 3. Полностью перезапусти Rune (закрой окно приложения целиком, а не только вкладку). Rune попросит включить плагин и покажет одно разрешение, которое он просит: `process` — запуск локального процесса Python. Включи его (если потом поменяешь файлы плагина, Rune спросит заново — подтверждение привязано к контрольной сумме файлов; кнопка **Reload** есть в «Настройки → Расширения → Плагины»).
 4. Напечатай `/` — в списке появятся `/tokens`, `/tok`, `/токены` и `/ток` (группа «Token Meter», название **Token Meter: токены и балансы**). Выполни `/tokens`: при самом первом запуске прямо в окне откроется мастер из трёх шагов — язык, затем валюта, затем что показывать в расходе. Нажимаешь «Далее», на последнем шаге — «Сохранить», и появляется дашборд.
 
-В окне Rune сверху кнопки периодов, «Обновить» и «Настройки». **«Настройки»** открывают те же три выбора на одном экране: «Сохранить» применяет и перерисовывает дашборд, «Отмена» возвращает назад. Кадр выводится моноширинным шрифтом, его можно выделить и скопировать, а если не помещается — прокрутить. `Esc` или клик вне окна закрывают диалог. Настройки лежат в том же `config.json`, поэтому их видят и терминальный дашборд, и TUI-часть.
+В окне Rune сверху кнопки периодов, «Обновить» и «Настройки». **«Настройки»** открывают те же три выбора на одном экране: «Сохранить» применяет и перерисовывает дашборд, «Отмена» возвращает назад. Сам дашборд нарисован нативными компонентами OpenCode — карточками, скруглёнными кнопками-«пилюлями», типографикой — и семантическими цветами темы, поэтому выглядит как часть Rune и сам меняется вместе с темой (тёмной, светлой или любой своей). Сверху карточка-сводка с итогами, ниже таблица провайдеров, примечания, таблица моделей и сетка карточек с балансами аккаунтов; аккуратная подпись `by Steepmen15` стоит в правом нижнем углу отдельной строкой вне прокручиваемой области и ничего не перекрывает. Если окно маленькое — содержимое прокручивается, числа можно выделить, `Esc` или клик вне окна закрывают диалог. Настройки лежат в том же `config.json`, поэтому их видят и терминальный дашборд, и TUI-часть.
 
 **Терминальный `opencode` — как подключить TUI-часть**
 
@@ -254,7 +254,7 @@ In the settings menu: `Up`/`Down` picks a row (language / currency / what to sho
 
 Окно само подстраивается под высоту: в невысоком окне остаются итоги, провайдеры, балансы и подсказки, а при увеличении появляются разбивка по токенам и блок «Модели».
 
-Для скриптов: `python -m tokemeter --once` — один кадр и выход, `--json` — те же данные в JSON, `--no-network` — вообще без сети, `--no-color` — без цветов, `--setup` — мастер настроек, `--set language=en currency=RUB display=both` — сохранить настройки без вопросов, `--show-settings` — показать их в JSON. Полный список флагов — в [docs/REFERENCE.md](docs/REFERENCE.md).
+Для скриптов: `python -m tokemeter --once` — один кадр и выход, `--json` — те же данные в JSON (блок `view` в нём — то, что рисует окно Rune), `--no-network` — вообще без сети, `--no-color` — без цветов, `--setup` — мастер настроек, `--set language=en currency=RUB display=both` — сохранить настройки без вопросов, `--show-settings` — показать их в JSON. Полный список флагов — в [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ### А ключи не утекут?
 

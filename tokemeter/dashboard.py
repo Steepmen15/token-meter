@@ -31,6 +31,7 @@ from .i18n import period_label, t
 from .model import AccountInfo, AccountLine, DashboardData, ProviderTokens
 from .money import DEFAULT_USD_RUB, get_usd_rub
 from .settings import Settings
+from .view import build_view
 from .sources.gemini import gemini_account
 from .sources.opencode_db import collect_opencode_usage
 from .sources.opencode_zen import fetch_opencode_zen, zen_tokens_for_period
@@ -276,4 +277,7 @@ def dashboard_to_dict(data: DashboardData) -> dict[str, Any]:
             for a in data.accounts
         ],
         "warnings": data.warnings,
+        # Formatted blocks for the native GUI plugin (Rune): localized labels,
+        # ready-to-show numbers, same values as the terminal frame.
+        "view": build_view(data),
     }

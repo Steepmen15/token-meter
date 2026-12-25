@@ -39,6 +39,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "no.room.models": "  Не хватает высоты окна — увеличьте окно, чтобы увидеть модели.",
         "more.models": "  … ещё {n} {word} — увеличьте окно",
         # accounts
+        "section.providers": "ПРОВАЙДЕРЫ",
         "section.accounts": "АККАУНТЫ И БАЛАНСЫ",
         "accounts.none": "  Аккаунты не настроены.",
         "error": "Ошибка",
@@ -168,6 +169,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "no.models": "  No per-model data.",
         "no.room.models": "  Not enough window height — enlarge the window to see models.",
         "more.models": "  … {n} more {word} — enlarge the window",
+        "section.providers": "PROVIDERS",
         "section.accounts": "ACCOUNTS AND BALANCES",
         "accounts.none": "  No accounts configured.",
         "error": "Error",
