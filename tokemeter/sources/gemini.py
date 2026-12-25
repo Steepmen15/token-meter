@@ -9,14 +9,21 @@ through OpenCode still come from the local OpenCode database.
 from __future__ import annotations
 
 from ..config import GEMINI_USAGE_URL
+from ..i18n import t
 from ..model import AccountInfo, AccountLine
+from ..settings import Settings
 
 
-def gemini_account(has_key: bool) -> AccountInfo:
+def gemini_account(has_key: bool, settings: Settings | None = None) -> AccountInfo:
+    lang = (settings or Settings()).normalized().language
     info = AccountInfo(provider_id="google", name="Google Gemini", url=GEMINI_USAGE_URL)
     info.lines.append(
-        AccountLine("Ключ API", "найден в OpenCode" if has_key else "не найден", "good" if has_key else "dim")
+        AccountLine(
+            t(lang, "gem.api_key"),
+            t(lang, "gem.found") if has_key else t(lang, "gem.not_found"),
+            "good" if has_key else "dim",
+        )
     )
-    info.lines.append(AccountLine("Остаток", "по API-ключу не отдаётся", "dim"))
-    info.lines.append(AccountLine("Где смотреть", "aistudio.google.com/usage", "dim"))
+    info.lines.append(AccountLine(t(lang, "gem.remaining"), t(lang, "gem.not_exposed"), "dim"))
+    info.lines.append(AccountLine(t(lang, "gem.where"), "aistudio.google.com/usage", "dim"))
     return info

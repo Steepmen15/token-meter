@@ -12,7 +12,8 @@ def fmt_int(value: int | None) -> str:
     return f"{int(value):,}".replace(",", " ")
 
 
-def fmt_compact(value: int | None) -> str:
+def fmt_compact(value: int | None, lang: str = "ru") -> str:
+    """Compact number: ``1,5 тыс.`` in Russian, ``1.5K`` in English."""
     if value is None:
         return DASH
     n = int(value)
@@ -20,6 +21,12 @@ def fmt_compact(value: int | None) -> str:
     n = abs(n)
     if n < 1_000:
         return f"{sign}{n}"
+    if str(lang).lower().startswith("en"):
+        if n < 1_000_000:
+            return f"{sign}{n / 1_000:.1f}K"
+        if n < 1_000_000_000:
+            return f"{sign}{n / 1_000_000:.1f}M"
+        return f"{sign}{n / 1_000_000_000:.2f}B"
     if n < 1_000_000:
         return f"{sign}{n / 1_000:.1f}".replace(".", ",") + " тыс."
     if n < 1_000_000_000:

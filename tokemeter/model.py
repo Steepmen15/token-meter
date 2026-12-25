@@ -6,6 +6,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from .money import DEFAULT_USD_RUB
+from .settings import Settings
+
 
 @dataclass
 class TokenTotals:
@@ -105,3 +108,6 @@ class DashboardData:
     accounts: list[AccountInfo]
     warnings: list[str] = field(default_factory=list)
     db_path: str | None = None
+    # Display preferences chosen in the setup wizard / settings menu.
+    settings: Settings = field(default_factory=Settings)
+    usd_rub: float = DEFAULT_USD_RUB

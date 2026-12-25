@@ -1,0 +1,8 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "token-meter"
+name = "Token Meter"
+version = "0.2.0"
+contract = "1.22"
+entry = "init.js"
+description = "Slash commands /tokens, /tok, /токены, /ток: token usage and AI provider balances in a window"
+capabilities = ["process"]

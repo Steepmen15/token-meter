@@ -15,6 +15,7 @@ import sqlite3
 from pathlib import Path
 
 from ..config import provider_display_name
+from ..i18n import t
 from ..model import ModelUsage, ProviderTokens, TokenTotals
 
 
@@ -59,6 +60,7 @@ def _extract_message(record: dict) -> dict | None:
 def collect_opencode_usage(
     db_path: Path | str,
     start_ms: int | None = None,
+    lang: str = "ru",
 ) -> tuple[list[ProviderTokens], list[str]]:
     """Aggregate assistant-message usage from OpenCode's SQLite database.
 
@@ -68,12 +70,12 @@ def collect_opencode_usage(
     path = Path(db_path)
     warnings: list[str] = []
     if not path.exists():
-        return [], [f"База OpenCode не найдена: {path}"]
+        return [], [t(lang, "warn.db_missing", path=path)]
 
     try:
         con = sqlite3.connect("file:" + path.as_posix() + "?mode=ro", uri=True, timeout=5)
     except sqlite3.Error as exc:
-        return [], [f"Не удалось открыть базу OpenCode: {exc}"]
+        return [], [t(lang, "warn.db_open", error=exc)]
 
     messages: list[dict] = []
     try:
@@ -84,7 +86,7 @@ def collect_opencode_usage(
             rows = con.execute("select data from message").fetchall()
         else:
             rows = []
-            warnings.append("В базе OpenCode не найдена таблица сообщений (неподдерживаемая версия).")
+            warnings.append(t(lang, "warn.db_no_table"))
         for (raw,) in rows:
             try:
                 record = json.loads(raw)
@@ -105,7 +107,7 @@ def collect_opencode_usage(
                     continue
             messages.append(msg)
     except sqlite3.Error as exc:
-        warnings.append(f"Ошибка чтения базы OpenCode: {exc}")
+        warnings.append(t(lang, "warn.db_read", error=exc))
     finally:
         con.close()
 

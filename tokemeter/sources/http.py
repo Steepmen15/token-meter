@@ -9,6 +9,7 @@ import urllib.request
 from typing import Any
 
 from ..config import USER_AGENT
+from ..i18n import t
 
 
 class HttpError(Exception):
@@ -20,6 +21,7 @@ def get_json(
     headers: dict[str, str] | None = None,
     timeout: float = 10.0,
     user_agent: str | None = None,
+    lang: str = "ru",
 ) -> Any:
     request_headers = {"Accept": "application/json", "User-Agent": user_agent or USER_AGENT}
     if headers:
@@ -53,8 +55,8 @@ def get_json(
         raise HttpError(message) from exc
     except urllib.error.URLError as exc:
         reason = getattr(exc, "reason", exc)
-        raise HttpError(f"нет соединения ({str(reason)[:100]})") from exc
+        raise HttpError(t(lang, "http.no_connection", reason=str(reason)[:100])) from exc
     except TimeoutError as exc:
-        raise HttpError("таймаут запроса") from exc
+        raise HttpError(t(lang, "http.timeout")) from exc
     except Exception as exc:  # noqa: BLE001
         raise HttpError(str(exc)[:140] or exc.__class__.__name__) from exc

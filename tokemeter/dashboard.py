@@ -27,7 +27,10 @@ from .config import (
     read_openrouter_key,
     read_rusapi_credentials,
 )
+from .i18n import period_label, t
 from .model import AccountInfo, AccountLine, DashboardData, ProviderTokens
+from .money import DEFAULT_USD_RUB, get_usd_rub
+from .settings import Settings
 from .sources.gemini import gemini_account
 from .sources.opencode_db import collect_opencode_usage
 from .sources.opencode_zen import fetch_opencode_zen, zen_tokens_for_period
@@ -51,6 +54,7 @@ class AccountSnapshot:
     accounts: list[AccountInfo] = field(default_factory=list)
     zen_days: list[dict[str, Any]] | None = None
     fetched_at: float = field(default_factory=time.monotonic)
+    usd_rub: float = DEFAULT_USD_RUB
 
 
 def period_start(period: str, now: datetime) -> datetime | None:
@@ -73,13 +77,21 @@ def collect_accounts(
     db_path: Path | str | None = None,
     network: bool = True,
     timeout: float = 10.0,
+    settings: Settings | None = None,
+    usd_rub: float | None = None,
 ) -> AccountSnapshot:
     """Query balances and limits of every provider.
 
     Never raises because of a single provider: a failed request becomes an
-    account entry with ``ok=False`` and a short error message.
+    account entry with ``ok=False`` and a short error message. Values are
+    already converted into ``settings.currency`` and labelled in
+    ``settings.language``.
     """
+    settings = (settings or Settings()).normalized()
+    lang = settings.language
     db_file = Path(db_path) if db_path else opencode_db_path()
+    if usd_rub is None:
+        usd_rub = get_usd_rub(network=network, timeout=min(max(timeout, 0.5), 5.0))
 
     # Read credentials up front (main thread) so worker threads only do HTTP.
     openrouter_key = read_openrouter_key(db_file)
@@ -95,9 +107,21 @@ def collect_accounts(
     # does not use, so the dashboard works the same for any set of keys.
     if network:
         with ThreadPoolExecutor(max_workers=3) as pool:
-            fut_ru = pool.submit(fetch_rusapi, rusapi_base, rusapi_key, timeout) if rusapi_key else None
-            fut_or = pool.submit(fetch_openrouter, openrouter_key, timeout) if openrouter_key else None
-            fut_zen = pool.submit(fetch_opencode_zen, zen_credentials, timeout) if zen_credentials else None
+            fut_ru = (
+                pool.submit(fetch_rusapi, rusapi_base, rusapi_key, timeout, settings, usd_rub)
+                if rusapi_key
+                else None
+            )
+            fut_or = (
+                pool.submit(fetch_openrouter, openrouter_key, timeout, settings, usd_rub)
+                if openrouter_key
+                else None
+            )
+            fut_zen = (
+                pool.submit(fetch_opencode_zen, zen_credentials, timeout, settings, usd_rub)
+                if zen_credentials
+                else None
+            )
 
             if fut_ru is not None:
                 try:
@@ -119,13 +143,13 @@ def collect_accounts(
         accounts.append(
             AccountInfo(
                 provider_id="_online",
-                name="Онлайн-источники",
-                lines=[AccountLine("Статус", "отключены флагом --no-network", "dim")],
+                name=t(lang, "offline.account.name"),
+                lines=[AccountLine(t(lang, "offline.status"), t(lang, "offline.disabled"), "dim")],
             )
         )
     if gemini_key:
-        accounts.append(gemini_account(gemini_key))
-    return AccountSnapshot(accounts=accounts, zen_days=zen_days)
+        accounts.append(gemini_account(gemini_key, settings))
+    return AccountSnapshot(accounts=accounts, zen_days=zen_days, usd_rub=float(usd_rub))
 
 
 def build_dashboard(
@@ -135,9 +159,13 @@ def build_dashboard(
     timeout: float = 10.0,
     now: datetime | None = None,
     snapshot: AccountSnapshot | None = None,
+    settings: Settings | None = None,
+    usd_rub: float | None = None,
 ) -> DashboardData:
     if period not in PERIOD_LABELS:
         raise ValueError(f"Unknown period: {period}")
+    settings = (settings or Settings()).normalized()
+    lang = settings.language
     now = now or datetime.now()
     start = period_start(period, now)
     start_ms = int(start.timestamp() * 1000) if start is not None else None
@@ -146,11 +174,15 @@ def build_dashboard(
     db_file = Path(db_path) if db_path else opencode_db_path()
 
     if snapshot is None:
-        snapshot = collect_accounts(db_file, network=network, timeout=timeout)
+        snapshot = collect_accounts(
+            db_file, network=network, timeout=timeout, settings=settings, usd_rub=usd_rub
+        )
     accounts = snapshot.accounts
     zen_days = snapshot.zen_days
+    if usd_rub is None:
+        usd_rub = snapshot.usd_rub
 
-    db_providers, warnings = collect_opencode_usage(db_file, start_ms)
+    db_providers, warnings = collect_opencode_usage(db_file, start_ms, lang=lang)
     db_map = {p.provider_id: p for p in db_providers}
 
     # --- merge token rows -------------------------------------------------
@@ -167,7 +199,7 @@ def build_dashboard(
 
     if "openrouter" in db_map:
         or_row = db_map["openrouter"]
-        or_row.note = "токены — только вызовы через OpenCode; активность OpenRouter доступна management-ключу"
+        or_row.note = t(lang, "note.openrouter")
         tokens.append(or_row)
 
     for gid in ("google", "gemini"):
@@ -186,6 +218,8 @@ def build_dashboard(
         accounts=accounts,
         warnings=warnings,
         db_path=str(db_file),
+        settings=settings,
+        usd_rub=float(usd_rub or DEFAULT_USD_RUB),
     )
 
 
@@ -203,10 +237,15 @@ def _totals_dict(totals) -> dict[str, Any]:
 
 
 def dashboard_to_dict(data: DashboardData) -> dict[str, Any]:
+    lang = data.settings.language
     return {
         "generated_at": data.generated_at.isoformat(timespec="seconds"),
         "period": data.period,
-        "period_label": PERIOD_LABELS.get(data.period, data.period),
+        "period_label": period_label(data.period, lang),
+        "language": lang,
+        "currency": data.settings.currency,
+        "display": data.settings.display,
+        "usd_rub": data.usd_rub,
         "opencode_db": data.db_path,
         "tokens": [
             {

@@ -11,7 +11,10 @@ import time
 from typing import Any
 
 from ..formatting import fmt_compact, fmt_money
+from ..i18n import t
 from ..model import AccountInfo, AccountLine
+from ..money import DEFAULT_USD_RUB, convert_money
+from ..settings import Settings
 from .http import HttpError, get_json
 
 MICRO_CENTS_PER_DOLLAR = 100_000_000
@@ -81,8 +84,17 @@ def _parse_days(payload: Any) -> list[dict[str, Any]]:
 def fetch_opencode_zen(
     credentials: dict[str, Any] | None,
     timeout: float = 10.0,
+    settings: Settings | None = None,
+    usd_rub: float | None = None,
 ) -> tuple[AccountInfo, list[dict[str, Any]] | None]:
     """Return (account info, daily usage rows) for OpenCode Zen."""
+    settings = (settings or Settings()).normalized()
+    lang, target = settings.language, settings.currency
+    rate = usd_rub or DEFAULT_USD_RUB
+
+    def fmt(value_usd: float | None) -> str:
+        return fmt_money(convert_money(value_usd, "USD", target, rate), target)
+
     info = AccountInfo(
         provider_id="opencode",
         name="OpenCode Zen",
@@ -90,13 +102,13 @@ def fetch_opencode_zen(
     )
     if not credentials or not credentials.get("token"):
         info.ok = False
-        info.error = "вход в OpenCode Zen не найден (нужен вход через OpenCode)"
+        info.error = t(lang, "zen.err_nokey")
         return info, None
 
     expires = credentials.get("expires")
     if isinstance(expires, (int, float)) and expires and expires < time.time() * 1000:
         info.ok = False
-        info.error = "сессия OpenCode Console истекла — откройте OpenCode, чтобы обновить вход"
+        info.error = t(lang, "zen.err_expired")
         return info, None
 
     server = str(credentials.get("server") or "https://opencode.ai/console").rstrip("/")
@@ -110,6 +122,7 @@ def fetch_opencode_zen(
             headers=headers,
             timeout=timeout,
             user_agent=CONSOLE_USER_AGENT,
+            lang=lang,
         )
 
     try:
@@ -120,7 +133,7 @@ def fetch_opencode_zen(
         return info, None
     if not isinstance(status, dict):
         info.ok = False
-        info.error = "неожиданный ответ OpenCode Console"
+        info.error = t(lang, "zen.err_bad")
         return info, None
 
     balance_micro = _number(status.get("balanceMicroCents"))
@@ -144,26 +157,26 @@ def fetch_opencode_zen(
     except HttpError:
         pass
 
-    balance_text = fmt_money(balance_usd)
+    balance_text = fmt(balance_usd)
     if available_usd is not None and available_micro != balance_micro and available_usd != balance_usd:
-        balance_text += f" · доступно {fmt_money(available_usd)}"
+        balance_text += f" · {t(lang, 'acc.available')} {fmt(available_usd)}"
     info.lines.append(
         AccountLine(
-            "Баланс",
+            t(lang, "acc.balance"),
             balance_text,
             "good" if (balance_usd or 0) > 0 else "warn",
         )
     )
     if limit_usd is None:
-        info.lines.append(AccountLine("Лимит", "не задан"))
+        info.lines.append(AccountLine(t(lang, "acc.limit"), t(lang, "acc.not_set")))
     else:
-        info.lines.append(AccountLine("Лимит", fmt_money(limit_usd)))
+        info.lines.append(AccountLine(t(lang, "acc.limit"), fmt(limit_usd)))
 
     billing_mode = status.get("billingMode")
     mode = status.get("mode")
     mode_parts = [str(p) for p in (billing_mode, mode) if p]
     if mode_parts:
-        info.lines.append(AccountLine("Режим", " · ".join(mode_parts)))
+        info.lines.append(AccountLine(t(lang, "acc.mode"), " · ".join(mode_parts)))
 
     if days is not None:
         today = time.strftime("%Y-%m")
@@ -171,15 +184,17 @@ def fetch_opencode_zen(
         month_tokens = sum(d["tokens"] for d in days if d["date"].startswith(today))
         info.lines.append(
             AccountLine(
-                "За этот месяц",
-                f"{fmt_money(month_cost)} · {fmt_compact(month_tokens)} токенов",
+                t(lang, "zen.this_month"),
+                f"{fmt(month_cost)} · {fmt_compact(month_tokens, lang)} {t(lang, 'tokens.word')}",
             )
         )
     elif days_error:
-        info.lines.append(AccountLine("Статистика токенов", "недоступна: " + days_error, "warn"))
+        info.lines.append(
+            AccountLine(t(lang, "zen.stats"), t(lang, "zen.unavailable", error=days_error), "warn")
+        )
 
     if credentials.get("email"):
-        info.lines.append(AccountLine("Аккаунт", mask_email(credentials["email"]), "dim"))
+        info.lines.append(AccountLine(t(lang, "acc.account"), mask_email(credentials["email"]), "dim"))
     return info, days
 
 

@@ -1,0 +1,10 @@
+{
+  "name": "opencode-token-meter",
+  "version": "0.2.0",
+  "description": "Token Meter inside OpenCode: /tokens, /tok, /токены and /ток show token usage and AI provider balances in Rune (GUI) and the terminal TUI",
+  "type": "module",
+  "exports": {
+    "./tui": "./tui.tsx",
+    "./gui-experimental": "./gui/plugin.toml"
+  }
+}
