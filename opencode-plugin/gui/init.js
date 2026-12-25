@@ -164,7 +164,7 @@ const COL_WIDTH = { total: 78, requests: 62, input: 76, output: 82, cache_read: 
 // Fixed widths (points) of the numeric columns in the models table.
 const MODEL_COL_WIDTH = { total: 84, requests: 70, cost: 104 }
 // Fixed widths (points) of the columns in the "All providers" table.
-const ALL_COL_WIDTH = { status: 132, remaining: 136, reset: 148 }
+const ALL_COL_WIDTH = { remaining: 150, reset: 160 }
 
 function dictionary(language) {
   return language === "en" ? TEXT.en : TEXT.ru
@@ -665,39 +665,30 @@ module.exports = plugin.defineWindow((ctx) => {
   function allProvidersCard(d) {
     const table = d.all_providers
     if (!table || !Array.isArray(table.rows)) return null
+    // Only connected providers are listed; there is no status column — the
+    // table goes straight to what is left (currency) and until when (time).
     const source = Array.isArray(table.columns) ? table.columns : []
     const columns = source
       .map((c) => {
         if (!c || !c.key) return null
         if (c.key === "name") return { key: "name", title: c.title || "PROVIDER", minW: 160 }
-        const col = { key: c.key, title: c.title || c.key, width: ALL_COL_WIDTH[c.key] || 120 }
-        if (c.key === "remaining" || c.key === "reset") col.align = "end"
-        return col
+        if (c.key !== "remaining" && c.key !== "reset") return null
+        return {
+          key: c.key,
+          title: c.title || c.key,
+          width: ALL_COL_WIDTH[c.key] || 140,
+          align: "end",
+        }
       })
       .filter(Boolean)
     if (!columns.length) return null
     const rows = table.rows.map((row) => ({
       id: String(row.id),
       name: row.name,
-      status: row.status,
       remaining: row.remaining === null || row.remaining === undefined ? "—" : String(row.remaining),
       reset: row.reset === null || row.reset === undefined ? "—" : String(row.reset),
     }))
-    const nodes = [
-      ui.row({ w: "full", gap: 12, align: "center", wrap: true }, [
-        ui.text(table.heading || "", CAPTION),
-        table.count
-          ? ui.text(table.count, {
-              size: 11.5,
-              color: "text-weaker",
-              grow: 1,
-              minW: 0,
-              truncate: true,
-              noWrap: true,
-            })
-          : null,
-      ].filter(Boolean)),
-    ]
+    const nodes = [ui.text(table.heading || "", CAPTION)]
     if (!rows.length) {
       nodes.push(ui.text(table.none || "—", { size: 12.5, color: "text-weak", wrap: true }))
     } else {

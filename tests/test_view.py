@@ -88,13 +88,6 @@ def sample_data() -> DashboardData:
         db_path="opencode.db",
         settings=Settings("ru", "USD", "both"),
         connected=["rusapi", "openrouter", "opencode", "google"],
-        catalog=[
-            ("openrouter", "OpenRouter"),
-            ("google", "Google"),
-            ("opencode", "OpenCode"),
-            ("deepseek", "DeepSeek"),
-            ("anthropic", "Anthropic"),
-        ],
     )
 
 
@@ -214,9 +207,9 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(view["accounts"]["heading"], "ACCOUNTS AND BALANCES")
         self.assertEqual(view["totals"]["tokens_word"], "tokens")
 
-    def test_all_providers_tab_lists_every_provider(self):
+    def test_all_providers_tab_shows_only_connected(self):
         data = sample_data()
-        # deepseek only appears in the history; anthropic is catalog-only.
+        # deepseek only appears in the usage history and is not connected: hidden.
         data.tokens.append(
             ProviderTokens(
                 provider_id="deepseek",
@@ -228,25 +221,16 @@ class ViewTests(unittest.TestCase):
         view = build_view(data, usd_rub=82.0)
         tab = view["all_providers"]
         self.assertEqual(tab["heading"], "ВСЕ ПРОВАЙДЕРЫ")
-        self.assertEqual(tab["count"], "Подключено: 4 из 6")
-        self.assertEqual([c["key"] for c in tab["columns"]], ["name", "status", "remaining", "reset"])
+        # No "connected" counter and no status column: straight to what is left.
+        self.assertNotIn("count", tab)
+        self.assertEqual([c["key"] for c in tab["columns"]], ["name", "remaining", "reset"])
+        self.assertEqual([c["title"] for c in tab["columns"]], ["ПРОВАЙДЕР", "ОСТАЛОСЬ", "ДО СБРОСА"])
         rows = tab["rows"]
-        # Connected first (alphabetically), then history-only, then catalog-only.
-        self.assertEqual(
-            [(r["id"], r["status_key"]) for r in rows],
-            [
-                ("google", "connected"),
-                ("opencode", "connected"),
-                ("openrouter", "connected"),
-                ("rusapi", "connected"),
-                ("deepseek", "history"),
-                ("anthropic", "catalog"),
-            ],
-        )
+        self.assertEqual([r["id"] for r in rows], ["google", "opencode", "openrouter", "rusapi"])
+        for row in rows:
+            self.assertEqual(set(row), {"id", "name", "remaining", "remaining_tone", "reset", "reset_tone"})
         by_id = {r["id"]: r for r in rows}
-        # Connected display names win over raw catalog names.
-        self.assertEqual(by_id["google"]["name"], "Google Gemini")
-        self.assertEqual(by_id["opencode"]["name"], "OpenCode Zen")
+        self.assertEqual([r["name"] for r in rows], ["Google Gemini", "OpenCode Zen", "OpenRouter", "rusAPI"])
         self.assertEqual(by_id["rusapi"]["remaining"], "2 617,52 ₽")
         self.assertEqual(by_id["rusapi"]["remaining_tone"], "normal")
         self.assertEqual(by_id["rusapi"]["reset"], "—")
@@ -256,10 +240,7 @@ class ViewTests(unittest.TestCase):
         # Connected provider whose API does not expose a remainder.
         self.assertEqual(by_id["google"]["remaining"], "нет данных")
         self.assertEqual(by_id["google"]["remaining_tone"], "dim")
-        # Not connected -> dashes, both columns.
-        self.assertEqual(by_id["deepseek"]["remaining"], "—")
-        self.assertEqual(by_id["deepseek"]["reset"], "—")
-        self.assertEqual(by_id["anthropic"]["status"], "не подключён")
+        self.assertEqual(by_id["google"]["reset"], "—")
         self.assertIn("баланс", tab["note"])
 
     def test_all_providers_tab_in_english_and_failed_account(self):
@@ -268,25 +249,31 @@ class ViewTests(unittest.TestCase):
         view = build_view(data)
         tab = view["all_providers"]
         self.assertEqual(tab["heading"], "ALL PROVIDERS")
-        self.assertEqual(tab["count"], "Connected: 4 of 6")
+        self.assertNotIn("count", tab)
+        self.assertEqual([c["title"] for c in tab["columns"]], ["PROVIDER", "REMAINING", "RESETS IN"])
         by_id = {r["id"]: r for r in tab["rows"]}
         # Google's account check failed in the sample -> no data, not a crash.
         self.assertEqual(by_id["google"]["remaining"], "no data")
-        self.assertEqual(by_id["google"]["status"], "connected")
-        self.assertEqual(by_id["anthropic"]["status"], "not connected")
-        self.assertEqual([c["title"] for c in tab["columns"]], ["PROVIDER", "STATUS", "REMAINING", "RESETS IN"])
+        self.assertEqual(by_id["google"]["remaining_tone"], "dim")
+        self.assertEqual(by_id["google"]["reset"], "—")
+        self.assertIn("periodic", tab["note"])
 
-    def test_all_providers_tab_falls_back_to_builtin_catalog(self):
+    def test_all_providers_tab_without_connected_providers(self):
         data = sample_data()
-        data.catalog = []
         data.connected = []
         data.accounts = []
         tab = build_view(data)["all_providers"]
-        ids = {r["id"] for r in tab["rows"]}
-        self.assertIn("openai", ids)
-        self.assertIn("anthropic", ids)
-        self.assertTrue(all(r["status_key"] in ("history", "catalog") for r in tab["rows"]))
-        self.assertEqual(tab["count"], "Подключено: 0 из {}".format(len(tab["rows"])))
+        # Usage history alone does not make a provider connected.
+        self.assertEqual(tab["rows"], [])
+        self.assertEqual(tab["none"], "Подключённых провайдеров нет.")
+
+        # A connected provider without an account card still gets a row.
+        data.connected = ["openai"]
+        tab = build_view(data)["all_providers"]
+        self.assertEqual(len(tab["rows"]), 1)
+        self.assertEqual(tab["rows"][0]["name"], "OpenAI")
+        self.assertEqual(tab["rows"][0]["remaining"], "нет данных")
+        self.assertEqual(tab["rows"][0]["reset"], "—")
 
     def test_dashboard_to_dict_includes_view(self):
         from tokemeter.dashboard import dashboard_to_dict

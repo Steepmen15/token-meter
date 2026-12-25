@@ -116,7 +116,6 @@ class DashboardData:
     # Display preferences chosen in the setup wizard / settings menu.
     settings: Settings = field(default_factory=Settings)
     usd_rub: float = DEFAULT_USD_RUB
-    # For the "All providers" tab: ids that have a key / sign-in / config entry,
-    # and the full provider catalog known to OpenCode as [(id, name), ...].
+    # For the "All providers" tab: ids of providers that have a key, a sign-in
+    # or a config entry (the tab shows only these).
     connected: list[str] = field(default_factory=list)
-    catalog: list[tuple[str, str]] = field(default_factory=list)

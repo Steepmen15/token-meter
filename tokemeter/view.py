@@ -180,79 +180,45 @@ def _accounts(data: DashboardData, lang: str) -> list[dict[str, Any]]:
 
 
 def _all_providers(data: DashboardData, lang: str) -> dict[str, Any]:
-    """The "All providers" tab: every provider OpenCode knows about.
+    """The "All providers" tab: only connected providers, with what is left.
 
-    Connected providers (key / sign-in / config entry / account card) come
-    first, then providers that only appear in the usage history, then the rest
-    of OpenCode's catalog alphabetically. "Remaining" and "resets in" come from
-    the account checks: providers report balances or limits in money, never a
-    number of tokens left, so that is what is shown when it is available.
+    A provider counts as connected when it has a key, a sign-in, a config
+    entry or an account card. Providers that only appear in the usage history
+    or in OpenCode's catalog are not shown. There is no status column: every
+    row is connected, so the table goes straight to what is left — the
+    balance / unused limit in the user's currency and, when the provider has
+    a periodic budget or limit, how long until it resets. Providers report
+    money and reset times, never a number of tokens left.
     """
     dash = "—"
     no_data = t(lang, "no.data")
-    catalog_names: dict[str, str] = {}
-    for pair in data.catalog or []:
-        if len(pair) == 2 and pair[0] and pair[1]:
-            catalog_names.setdefault(str(pair[0]), str(pair[1]))
-    if not catalog_names:
-        # The dashboard normally fills ``catalog`` from OpenCode's database;
-        # for hand-built data fall back to the built-in provider list.
-        seen_names: set[str] = set()
-        for pid, name in PROVIDER_NAMES.items():
-            if name.lower() in seen_names:
-                continue
-            seen_names.add(name.lower())
-            catalog_names[pid] = name
-
     accounts = {
         a.provider_id: a for a in data.accounts if a.provider_id and not a.provider_id.startswith("_")
     }
-    connected = set(data.connected or []) | set(accounts)
-    usage_ids = {p.provider_id for p in data.tokens}
-    ids = connected | usage_ids | set(catalog_names)
+    ids = set(data.connected or []) | set(accounts)
 
-    ranked: list[tuple[int, str, str, dict[str, Any]]] = []
+    rows: list[dict[str, Any]] = []
     for pid in ids:
-        if pid in connected:
-            rank, state = 0, "connected"
-        elif pid in usage_ids:
-            rank, state = 1, "history"
-        else:
-            rank, state = 2, "catalog"
-        name = PROVIDER_NAMES.get(pid) or catalog_names.get(pid) or provider_display_name(pid)
+        name = PROVIDER_NAMES.get(pid) or provider_display_name(pid)
         account = accounts.get(pid)
-        if account is not None and account.ok:
-            remaining = account.remaining
-            reset = account.reset
-            if remaining is None and state == "connected":
-                remaining = no_data
-        elif state == "connected":
-            remaining = no_data
-            reset = None
-        else:
-            remaining = dash
-            reset = dash
-        row = {
-            "id": pid,
-            "name": name,
-            "status": t(lang, "state." + state),
-            "status_key": state,
-            "remaining": remaining if remaining is not None else dash,
-            "remaining_tone": "normal" if remaining not in (None, no_data, dash) else "dim",
-            "reset": reset if reset else dash,
-            "reset_tone": "normal" if reset else "dim",
-        }
-        ranked.append((rank, name.lower(), pid, row))
-    ranked.sort(key=lambda item: (item[0], item[1], item[2]))
-    rows = [item[3] for item in ranked]
-    connected_count = sum(1 for row in rows if row["status_key"] == "connected")
+        remaining = account.remaining if account is not None and account.ok else None
+        reset = account.reset if account is not None and account.ok else None
+        rows.append(
+            {
+                "id": pid,
+                "name": name,
+                "remaining": remaining if remaining else no_data,
+                "remaining_tone": "normal" if remaining else "dim",
+                "reset": reset if reset else dash,
+                "reset_tone": "normal" if reset else "dim",
+            }
+        )
+    rows.sort(key=lambda row: (row["name"].lower(), row["id"]))
     return {
         "heading": t(lang, "section.all_providers"),
-        "count": t(lang, "all_providers.count", connected=connected_count, total=len(rows)),
         "name_title": t(lang, "col.provider"),
         "columns": [
             {"key": "name", "title": t(lang, "col.provider")},
-            {"key": "status", "title": t(lang, "col.state")},
             {"key": "remaining", "title": t(lang, "col.remaining")},
             {"key": "reset", "title": t(lang, "col.reset")},
         ],

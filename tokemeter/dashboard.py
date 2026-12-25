@@ -23,7 +23,6 @@ from typing import Any
 from .config import (
     connected_provider_ids,
     has_gemini_key,
-    load_provider_catalog,
     opencode_db_path,
     read_opencode_zen_credentials,
     read_openrouter_key,
@@ -230,7 +229,6 @@ def build_dashboard(
         settings=settings,
         usd_rub=float(usd_rub or DEFAULT_USD_RUB),
         connected=sorted(connected),
-        catalog=load_provider_catalog(db_file),
     )
 
 
