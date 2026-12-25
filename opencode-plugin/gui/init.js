@@ -667,45 +667,69 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!table || !Array.isArray(table.rows)) return null
     // Only connected providers are listed; there is no status column — the
     // table goes straight to what is left (currency) and until when (time).
-    const source = Array.isArray(table.columns) ? table.columns : []
-    const columns = source
-      .map((c) => {
-        if (!c || !c.key) return null
-        if (c.key === "name") return { key: "name", title: c.title || "PROVIDER", minW: 160 }
-        if (c.key !== "remaining" && c.key !== "reset") return null
-        return {
-          key: c.key,
-          title: c.title || c.key,
-          width: ALL_COL_WIDTH[c.key] || 140,
-          align: "end",
-        }
-      })
-      .filter(Boolean)
-    if (!columns.length) return null
-    const rows = table.rows.map((row) => ({
-      id: String(row.id),
-      name: row.name,
-      remaining: row.remaining === null || row.remaining === undefined ? "—" : String(row.remaining),
-      reset: row.reset === null || row.reset === undefined ? "—" : String(row.reset),
-    }))
+    // Drawn with rows/cells like the providers and models tables: the native
+    // ui.table widget sized itself wider than the dialog and pushed the other
+    // columns (and the footer) past the right edge.
+    const cols = Array.isArray(table.columns) ? table.columns : []
+    const rest = cols.filter((c) => c && (c.key === "remaining" || c.key === "reset"))
+    if (!rest.length) return null
+    const nameCol = cols.find((c) => c && c.key === "name")
+    const nameTitle = (nameCol && nameCol.title) || "PROVIDER"
     const nodes = [ui.text(table.heading || "", CAPTION)]
-    if (!rows.length) {
+    if (!table.rows.length) {
       nodes.push(ui.text(table.none || "—", { size: 12.5, color: "text-weak", wrap: true }))
     } else {
-      nodes.push(
-        ui.table({
-          key: "all-providers-table",
-          w: "full",
-          columns,
-          rows,
-          rowKey: "id",
-          striped: true,
-          compact: true,
-        }),
-      )
+      const block = [
+        ui.row(
+          { w: "full", gap: 10, align: "center", pb: 3 },
+          [ui.text(nameTitle, style(CAPTION, { grow: 1, minW: 116, truncate: true }))].concat(
+            rest.map((c) => headCell(c.title || c.key, ALL_COL_WIDTH[c.key] || 140)),
+          ),
+        ),
+        hairline(),
+      ]
+      table.rows.forEach((row, index) => {
+        if (index) block.push(hairline())
+        block.push(
+          ui.row(
+            { key: "all-row-" + String(row.id), w: "full", gap: 10, align: "center", py: 7 },
+            [
+              ui.text(row.name, {
+                grow: 1,
+                minW: 116,
+                size: 13.5,
+                weight: "semibold",
+                color: "text-interactive",
+                noWrap: true,
+                truncate: true,
+              }),
+            ].concat(
+              rest.map((c) => {
+                const value = row[c.key]
+                const tone = c.key === "remaining" ? row.remaining_tone : row.reset_tone
+                const dim = value === null || value === undefined || value === "—" || tone === "dim"
+                return ui.text(value === null || value === undefined ? "—" : String(value), {
+                  w: ALL_COL_WIDTH[c.key] || 140,
+                  textAlign: "end",
+                  size: 12.5,
+                  lineHeight: 17,
+                  noWrap: true,
+                  tabular: true,
+                  color: dim ? "text-weaker" : c.key === "remaining" ? "text-strong" : "text-base",
+                })
+              }),
+            ),
+          ),
+        )
+      })
+      nodes.push(ui.col({ w: "full", gap: 0 }, block))
     }
     if (table.note) {
-      nodes.push(ui.text(table.note, { size: 11.5, lineHeight: 16, color: "text-weaker", wrap: true }))
+      nodes.push(
+        ui.row({ w: "full", gap: 8, align: "start" }, [
+          ui.text(table.note, { size: 11.5, lineHeight: 16, color: "text-weaker", grow: 1, minW: 0, wrap: true }),
+        ]),
+      )
     }
     return ui.col(CARD, nodes)
   }
