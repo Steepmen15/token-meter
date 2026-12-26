@@ -1,6 +1,6 @@
 # Token Meter
 
-A small terminal dashboard that shows **how many tokens** you have spent on AI providers and what is left on your balances — in a separate terminal window, without opening provider websites.
+A small dashboard that shows **how many tokens** you have spent on AI providers and what is left on your balances — as a native window inside the Rune (OpenCode desktop) app, or as a terminal dashboard in a separate window, without opening provider websites. The screenshots below are from Rune.
 
 ![Token Meter main screen](docs/screenshots/main.png)
 
@@ -142,7 +142,7 @@ In the settings menu: `Up`/`Down` picks a row (language / currency / what to sho
 
 ## Ну а теперь для наших
 
-Если коротко: **Token Meter показывает, сколько токенов ты потратил и сколько денег осталось на балансах, прямо в отдельном окне терминала.** Никаких сайтов провайдеров и догадок «сколько там уже ушло».
+Если коротко: **Token Meter показывает, сколько токенов ты потратил и сколько денег осталось на балансах, — нативным окном прямо в приложении Rune (OpenCode) или отдельным окном в терминале.** Никаких сайтов провайдеров и догадок «сколько там уже ушло». На скриншотах — окно в Rune.
 
 ![Token Meter, период «30 дней»](docs/screenshots/30-days.png)
 
