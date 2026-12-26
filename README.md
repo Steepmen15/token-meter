@@ -1,8 +1,16 @@
 # Token Meter
 
+[![tests](https://github.com/Steepmen15/token-meter/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Steepmen15/token-meter/actions/workflows/tests.yml)
+[![release](https://img.shields.io/github/v/release/Steepmen15/token-meter)](https://github.com/Steepmen15/token-meter/releases)
+[![python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
+[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
+
 A small dashboard that shows **how many tokens** you have spent on AI providers and what is left on your balances — as a native window inside the Rune (OpenCode desktop) app, or as a terminal dashboard in a separate window, without opening provider websites. The screenshots below are from Rune.
 
 ![Token Meter main screen](docs/screenshots/main.png)
+
+![Token Meter in Rune: Overview, scrolling, and the All providers tab](docs/screenshots/demo-en.gif)
 
 ## Why it exists
 
@@ -138,6 +146,8 @@ In the settings menu: `Up`/`Down` picks a row (language / currency / what to sho
 
 `python -m tokemeter --once` prints one frame and exits, `--json` gives the same data as JSON (the `view` block inside it is what the Rune window draws), `--setup` opens the settings wizard, `--set language=en currency=RUB display=both` saves the settings without questions, `--help` lists all flags. Details, limitations and project layout: [docs/REFERENCE.md](docs/REFERENCE.md).
 
+If Token Meter saved you a trip to the provider dashboard, give it a star ⭐ — it helps other people find it.
+
 ---
 
 ## Ну а теперь для наших
@@ -198,6 +208,8 @@ In the settings menu: `Up`/`Down` picks a row (language / currency / what to sho
 **Главное: команда выполняется прямо в интерфейсе OpenCode и не уходит в чат как сообщение.** Модель ничего не получает и не отвечает — значит, **токены не тратятся**, а окно открывается даже при нулевом балансе. Числа берутся из того же Python-кода, что и в терминале, с выбранными языком, валютой и режимом отображения. У плагина две части: **GUI-часть для приложения Rune** (именно она добавляет команды в меню `/` в Rune и рисует нативное окно, которое подстраивается под тему OpenCode) и **TUI-часть для `opencode` в терминале** (показывает тот же дашборд текстовым кадром).
 
 ![Token Meter внутри OpenCode](docs/screenshots/opencode.png)
+
+![Демонстрация Token Meter в Rune: обзор, прокрутка и вкладка «Все провайдеры»](docs/screenshots/demo-ru.gif)
 
 **Rune (приложение) — как подключить GUI-часть**
 
@@ -261,6 +273,8 @@ In the settings menu: `Up`/`Down` picks a row (language / currency / what to sho
 ### А ключи не утекут?
 
 Нет. В репозитории нет ни одного ключа, нет `opencode.json`, базы OpenCode и `.env` — `.gitignore` не даёт им туда попасть. Token Meter читает ключи только у тебя на компьютере, нигде их не печатает и не пишет в логи, а отправляет только самим провайдерам (OpenCode Zen, OpenRouter, rusAPI). Флаг `--no-network` отключает сеть совсем. Почта в карточке аккаунта на скриншотах замаскирована.
+
+Если Token Meter пригодился — поставь звёздочку ⭐: по звёздам проект находят другие.
 
 ## Лицензия
 

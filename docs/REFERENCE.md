@@ -224,7 +224,7 @@ token-meter/
 │       └── init.js          # команды /, нативное окно по данным --json, мастер настроек
 ├── docs/
 │   ├── REFERENCE.md         # этот файл
-│   └── screenshots/         # скриншоты для README
+│   └── screenshots/         # скриншоты и демо-гифки для README (demo-en.gif, demo-ru.gif)
 ├── tokemeter/
 │   ├── __main__.py          # python -m tokemeter
 │   ├── cli.py               # разбор аргументов
