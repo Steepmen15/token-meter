@@ -5,13 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "token-meter"
 version = "0.1.0"
-description = "Terminal dashboard for AI token usage and provider balances (OpenCode, OpenRouter, rusAPI, Gemini)"
+description = "Token usage and AI provider balance dashboard for OpenCode: native window in Rune (desktop), terminal TUI and CLI (OpenRouter, OpenCode Zen, rusAPI, Gemini)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Steepmen15" }]
-keywords = ["ai", "tokens", "usage", "dashboard", "terminal", "tui", "opencode", "openrouter", "gemini", "rusapi"]
+keywords = ["ai", "tokens", "usage", "dashboard", "terminal", "tui", "rune", "gui", "desktop", "opencode", "openrouter", "opencode-zen", "gemini", "rusapi"]
 classifiers = [
     "Environment :: Console",
     "Operating System :: OS Independent",
