@@ -6,7 +6,7 @@
 
 | Провайдер | Токены | Баланс / лимит | Откуда берутся ключи |
 |---|---|---|---|
-| **rusAPI** | локальная база OpenCode | `GET {baseURL}/balance` — баланс, потрачено, начислено, статус; для вкладки «Все провайдеры» остаток = баланс | `opencode.json` → `provider.rusapi.options` или `RUSAPI_API_KEY`, `RUSAPI_BASE_URL` |
+| **rusAPI** | локальная база OpenCode | `GET {baseURL}/balance` — баланс, потрачено, начислено, статус; для вкладки «Все провайдеры» остаток = баланс | `opencode.json` → `provider.rusapi.options` (OpenCode 1.x) или `providers.rusapi.settings` (OpenCode 2.x), либо `RUSAPI_API_KEY`, `RUSAPI_BASE_URL` |
 | **OpenCode Zen** | OpenCode Console API, `usage/cost-by-day` | `billing/status`, `billing/account`, `policies/current-budgets` — баланс, лимит, месячный расход, бюджет и время до его сброса | вход в OpenCode (таблица `credential`) или `OPENCODE_ZEN_TOKEN`, `OPENCODE_ZEN_ORG_ID`, `OPENCODE_ZEN_SERVER` |
 | **OpenRouter** | локальная база OpenCode | `GET /api/v1/key` и `/api/v1/credits` — расход по ключу, дневной/недельный/месячный, лимит, кредиты; для вкладки «Все провайдеры» остаток = кредиты аккаунта, иначе остаток лимита ключа | вход в OpenCode или `OPENROUTER_API_KEY` |
 | **Google Gemini** | локальная база OpenCode | по API-ключу не отдаётся — ссылка на AI Studio | вход в OpenCode или `GEMINI_API_KEY`, `GOOGLE_API_KEY` |
@@ -18,7 +18,7 @@
 
 ### Вкладка «Все провайдеры»
 
-В Rune у окна две вкладки: «Обзор» (отчёт за период) и «Все провайдеры». Вторая показывает **только подключённых провайдеров** — тех, у кого есть ключ в окружении, запись в `opencode.json` → `provider`, активная строка в `credential` или карточка аккаунта. Провайдеры, которые встречаются только в истории токенов или только в каталоге OpenCode, в таблицу не попадают; счётчика «подключено» и столбца «Статус» нет — таблица сразу отвечает, сколько осталось.
+В Rune у окна две вкладки: «Обзор» (отчёт за период) и «Все провайдеры». Вторая показывает **только подключённых провайдеров** — тех, у кого есть ключ в окружении, запись в `opencode.json` → `provider` или `providers`, активная строка в `credential` или карточка аккаунта. Провайдеры, которые встречаются только в истории токенов или только в каталоге OpenCode, в таблицу не попадают; счётчика «подключено» и столбца «Статус» нет — таблица сразу отвечает, сколько осталось.
 
 | Столбец | Что означает |
 |---|---|
@@ -26,7 +26,7 @@
 | Осталось | остаток, который отдаёт API, в выбранной валюте: баланс rusAPI, доступные средства OpenCode Zen (`availableMicroCents`, иначе `balanceMicroCents`), кредиты OpenRouter (иначе остаток лимита ключа). У Gemini и у подключённых провайдеров без карточки баланса — «нет данных»: число оставшихся токенов не отдаёт ни один из этих API |
 | До сброса | сколько времени осталось до сброса лимита: у OpenCode Zen — из `policies/current-budgets` (`resetsAt` ближайшего к исчерпанию бюджета; если `resetsAt` не указан — 00:00 UTC 1-го числа следующего месяца), у остальных — «—»: OpenRouter, rusAPI и Gemini периодических лимитов по API не публикуют |
 
-Список подключённых определяется по окружению (`OPENROUTER_API_KEY`, `OPENCODE_ZEN_TOKEN`/`OPENCODE_API_KEY`, `RUSAPI_API_KEY`, `GEMINI_API_KEY`/`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`), `opencode.json` → `provider`, активным строкам таблицы `credential` (интеграции `mcp_*` не считаются) и карточкам аккаунтов. Сетевые запросы, как и раньше, идут только к подключённым провайдерам. Строки отсортированы по названию. В блоке `view.all_providers` JSON-вывода лежат готовые данные: `heading`, `columns` (провайдер, осталось, до сброса), `rows[{id, name, remaining, reset, remaining_tone, reset_tone}]`, `note`, `none`.
+Список подключённых определяется по окружению (`OPENROUTER_API_KEY`, `OPENCODE_ZEN_TOKEN`/`OPENCODE_API_KEY`, `RUSAPI_API_KEY`, `GEMINI_API_KEY`/`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`), `opencode.json` → `provider`/`providers` (ключи в `options` старого формата или `settings` OpenCode 2.x), активным строкам таблицы `credential` (интеграции `mcp_*` не считаются) и карточкам аккаунтов. Сетевые запросы, как и раньше, идут только к подключённым провайдерам. Строки отсортированы по названию. В блоке `view.all_providers` JSON-вывода лежат готовые данные: `heading`, `columns` (провайдер, осталось, до сброса), `rows[{id, name, remaining, reset, remaining_tone, reset_tone}]`, `note`, `none`.
 
 Пути к данным OpenCode:
 

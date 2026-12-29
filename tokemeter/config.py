@@ -19,6 +19,7 @@ USER_AGENT = f"TokenMeter/{__version__}"
 
 PROVIDER_NAMES = {
     "rusapi": "rusAPI",
+    "tokenaut": "Tokenaut",
     "openrouter": "OpenRouter",
     "opencode": "OpenCode Zen",
     "opencode-go": "OpenCode Go",
@@ -105,6 +106,47 @@ def load_opencode_config() -> dict[str, Any]:
     return {}
 
 
+def _provider_tables(cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return provider maps from both OpenCode config layouts.
+
+    OpenCode 1.x keeps custom providers in ``provider`` (credentials under
+    ``options``); OpenCode 2.x uses ``providers`` (credentials under
+    ``settings``). Both are read so keys are found in either format.
+    """
+    tables: list[dict[str, Any]] = []
+    for key in ("provider", "providers"):
+        table = cfg.get(key)
+        if isinstance(table, dict):
+            tables.append(table)
+    return tables
+
+
+def _provider_credentials(entry: Any) -> dict[str, Any]:
+    """Flatten options/settings of a provider entry (apiKey, baseURL, …)."""
+    if not isinstance(entry, dict):
+        return {}
+    merged: dict[str, Any] = {}
+    for section in ("options", "settings"):
+        part = entry.get(section)
+        if isinstance(part, dict):
+            merged.update(part)
+    for direct in ("apiKey", "baseURL"):
+        value = entry.get(direct)
+        if direct not in merged and isinstance(value, str):
+            merged[direct] = value
+    return merged
+
+
+def _config_api_key(cfg: dict[str, Any], provider_ids: tuple[str, ...]) -> str | None:
+    """Return a non-empty apiKey for one of ``provider_ids`` from opencode.json."""
+    for table in _provider_tables(cfg):
+        for provider_id in provider_ids:
+            key = _provider_credentials(table.get(provider_id)).get("apiKey")
+            if isinstance(key, str) and key.strip():
+                return key.strip()
+    return None
+
+
 def _connect_readonly(db_path: Path | str) -> sqlite3.Connection:
     path = Path(db_path)
     uri = "file:" + path.as_posix() + "?mode=ro"
@@ -155,7 +197,7 @@ def read_openrouter_key(db_path: Path | str | None = None) -> str | None:
         key = row["data"].get("key")
         if isinstance(key, str) and key:
             return key
-    return None
+    return _config_api_key(load_opencode_config(), ("openrouter",))
 
 
 def read_opencode_zen_credentials(db_path: Path | str | None = None) -> dict[str, Any] | None:
@@ -210,13 +252,12 @@ def read_rusapi_credentials(
     base: str | None = None
     key: str | None = None
     cfg = load_opencode_config()
-    providers = cfg.get("provider") if isinstance(cfg.get("provider"), dict) else {}
-    rusapi = providers.get("rusapi") if isinstance(providers.get("rusapi"), dict) else {}
-    options = rusapi.get("options") if isinstance(rusapi.get("options"), dict) else {}
-    if isinstance(options.get("baseURL"), str):
-        base = options["baseURL"]
-    if isinstance(options.get("apiKey"), str):
-        key = options["apiKey"]
+    for table in _provider_tables(cfg):
+        credentials = _provider_credentials(table.get("rusapi"))
+        if not base and isinstance(credentials.get("baseURL"), str) and credentials["baseURL"]:
+            base = credentials["baseURL"]
+        if not key and isinstance(credentials.get("apiKey"), str) and credentials["apiKey"].strip():
+            key = credentials["apiKey"].strip()
     return (env_base or base or DEFAULT_RUSAPI_BASE_URL), (env_key or key)
 
 
@@ -224,7 +265,9 @@ def has_gemini_key(db_path: Path | str | None = None) -> bool:
     if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
         return True
     rows = load_credential_rows(db_path or opencode_db_path(), "google")
-    return any(row["active"] and isinstance(row["data"].get("key"), str) and row["data"].get("key") for row in rows)
+    if any(row["active"] and isinstance(row["data"].get("key"), str) and row["data"].get("key") for row in rows):
+        return True
+    return _config_api_key(load_opencode_config(), ("google", "gemini")) is not None
 
 
 def connected_provider_ids(db_path: Path | str | None = None) -> set[str]:
@@ -250,10 +293,10 @@ def connected_provider_ids(db_path: Path | str | None = None) -> set[str]:
             ids.add(pid)
 
     cfg = load_opencode_config()
-    providers = cfg.get("provider") if isinstance(cfg.get("provider"), dict) else {}
-    for pid in providers:
-        if isinstance(pid, str) and pid.strip():
-            ids.add(pid.strip())
+    for providers in _provider_tables(cfg):
+        for pid in providers:
+            if isinstance(pid, str) and pid.strip():
+                ids.add(pid.strip())
 
     path = Path(db_path) if db_path else opencode_db_path()
     if path.exists():
